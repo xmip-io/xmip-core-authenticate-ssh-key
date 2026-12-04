@@ -39,13 +39,14 @@ pub mod key;
 
 pub use key::AuthorizedKey;
 
+use authenticate::mechanism;
 use authenticate::{AuthenticateError, Authenticator};
 use context::Verified;
 use identify::Presented;
 use identify::evidence;
 use ssh::Fingerprint;
 use ssh::userauth::SignedData;
-use xcore::{Mechanism, mechanism};
+use xcore::Mechanism;
 
 /// The ssh-key authenticator: the keys the node holds as authorized.
 #[derive(Clone, Debug)]
