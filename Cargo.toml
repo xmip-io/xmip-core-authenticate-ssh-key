@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository = "https://github.com/xmip-io/xmip-core-authenticate-ssh-key"
-description = "Authenticate by ssh-key: verifies the presented key's signature over RFC 4252 signed data."
+description = "Authenticate by ssh-key, both sides: a key Xmip holds, presented in SSH public key user authentication, and a presented key's signature over RFC 4252 signed data, verified."
 publish.workspace = true
 
 [lib]
@@ -12,8 +12,9 @@ path = "src/lib.rs"
 
 [dependencies]
 # A Technology depends on its parent Capability, never the reverse
-# (repository-model.md): authenticate for the trait and Presented, context
-# for Verified, xcore for the mechanism catalog.
+# (repository-model.md): authenticate for the trait and Presented, and for
+# the presenter's trait (`authenticate::present`), context for Verified,
+# xcore for the mechanism catalog and the kind of secret a key is.
 authenticate = { workspace = true }
 # identify for the names a claim carries across the gates (identify::evidence),
 # declared once for the first gate that writes them and this one that reads.
@@ -25,12 +26,17 @@ xcore = { workspace = true }
 codec = { workspace = true }
 # SSH's keys, signatures, fingerprints and signed data (RFC 4252 section 7):
 # the three key types RFC 8709, RFC 5656 and RFC 8332 give SSH, checked as
-# the SFTP transport checks its peers.
+# the SFTP transport checks its peers, and the private key a presentation
+# reads from its secret and signs with (`ssh::private_key`).
 ssh = { workspace = true }
 
 [dev-dependencies]
-# The tests sign with an Ed25519 key.
+# The tests draw a key of each type and write it as a `key` secret holds it.
+ssh = { workspace = true, features = ["test-support"] }
+# The tests sign with an Ed25519 key, and present the known keys RFC 8032
+# and RFC 6979 sign with.
 ed25519-dalek = "3"
+p256 = { version = "0.14", features = ["ecdsa"] }
 
 [lints]
 workspace = true

@@ -34,10 +34,15 @@
 //! is the user's ([`Verifier::admits`]), handed it as its check
 //! (`net::login::Check`): the same lookup and the same narrowing to one
 //! user as [`Authenticator::verify`].
+//!
+//! Outward, Xmip presents a key it holds by [`SshKeyPresenter`] ([`present`]),
+//! signing only signed data of the same shape, read in the same words.
 
 pub mod key;
+pub mod present;
 
 pub use key::AuthorizedKey;
+pub use present::SshKeyPresenter;
 
 use authenticate::mechanism;
 use authenticate::{AuthenticateError, Authenticator};
@@ -103,6 +108,29 @@ impl Verifier {
     }
 }
 
+/// `data` read as RFC 4252 section 7's signed data, the one shape a
+/// signature is checked over inward and made over outward; anything else
+/// is refused, in the same words both ways.
+pub(crate) fn signed(data: &[u8]) -> Result<SignedData<'_>, AuthenticateError> {
+    SignedData::read(data).ok_or_else(|| {
+        AuthenticateError::new(
+            "the signed data is not RFC 4252 section 7's: a signature over anything else \
+             proves only that the key signed it, once, somewhere",
+        )
+    })
+}
+
+/// Refused where the key inside `signed` is not `blob`, the key claimed.
+pub(crate) fn of_key(signed: &SignedData<'_>, blob: &[u8]) -> Result<(), AuthenticateError> {
+    if signed.blob == blob {
+        Ok(())
+    } else {
+        Err(AuthenticateError::new(
+            "the key inside the signed data is not the key that was claimed",
+        ))
+    }
+}
+
 /// Refused where `key` is narrowed to one user and `user` is not that one.
 fn narrowed(key: &AuthorizedKey, user: &str) -> Result<(), AuthenticateError> {
     match key.user() {
@@ -139,18 +167,9 @@ impl Authenticator for Verifier {
             ))
         })?;
 
-        let signed = SignedData::read(&session).ok_or_else(|| {
-            AuthenticateError::new(
-                "the signed data is not RFC 4252 section 7's: a signature over anything else \
-                 proves only that the key signed it, once, somewhere",
-            )
-        })?;
-        if signed.blob != key.blob() {
-            return Err(AuthenticateError::new(
-                "the key inside the signed data is not the key that was claimed",
-            ));
-        }
-        narrowed(key, signed.user)?;
+        let data = signed(&session)?;
+        of_key(&data, key.blob())?;
+        narrowed(key, data.user)?;
 
         key.verify(&session, &signature)?;
         Ok(Verified::Proven)
