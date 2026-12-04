@@ -3,7 +3,7 @@ name = "xmip-core-authenticate-ssh-key"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-repository = "https://github.com/IlleNilsson/xmip-core-authenticate-ssh-key"
+repository = "https://github.com/xmip-io/xmip-core-authenticate-ssh-key"
 description = "Authenticate by ssh-key: verifies the presented key's signature over RFC 4252 signed data."
 publish.workspace = true
 

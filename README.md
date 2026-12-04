@@ -1,7 +1,7 @@
 # xmip-core-authenticate-ssh-key
 
 Authenticate by ssh-key: verifies the presented key's signature over RFC 4252 signed data. A technology of
-[xmip-core-authenticate](https://github.com/IlleNilsson/xmip-core-authenticate).
+[xmip-core-authenticate](https://github.com/xmip-io/xmip-core-authenticate).
 
 It finds the presented key, by its SHA-256 fingerprint, among the
 `authorized_keys` lines the node holds, and verifies the SSH signature blob
@@ -36,4 +36,4 @@ amendment 2026-11-01).
 ## Verification
 
 The included workflow is manual-only and calls the versioned shared workflow at
-`IlleNilsson/.github@v1`.
+`xmip-io/.github@v1`.
