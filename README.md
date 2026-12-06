@@ -1,7 +1,11 @@
 # xmip-core-authenticate-ssh-key
 
-Authenticate by ssh-key, both sides: a key Xmip holds, presented in SSH public key user authentication, and a presented key's signature over RFC 4252 signed data, verified. A technology of
+Authenticate by SSH key, both sides: a key Xmip holds, presented in SSH public key user authentication, and a presented key's signature over RFC 4252 signed data, verified. A technology of
 [xmip-core-authenticate](https://github.com/xmip-io/xmip-core-authenticate).
+
+`xmip-service` links the presenter, behind `authenticate-ssh-key`, which `transport-sftp` brings, and not the verifier (open problem 33).
+
+## Verifying a signature
 
 It finds the presented key, by its SHA-256 fingerprint, among the
 `authorized_keys` lines the node holds, and verifies the SSH signature blob
@@ -52,10 +56,6 @@ algorithm and the user its identity names, refused otherwise in the words
 `verify` refuses a signature with. So a transport can have it sign nothing
 else. A secret of another kind, a key it cannot read and an identity that
 names no user are refused naming the secret, never its value.
-
-Until 2026-12-04 the SFTP transport read an Ed25519 key from its secret
-and signed with it itself (`ssh::private_key::ed25519`), and no other key
-type could be presented.
 
 ## Verification
 
