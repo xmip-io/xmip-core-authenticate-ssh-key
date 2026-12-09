@@ -125,13 +125,15 @@ pub(crate) mod tests {
     #[test]
     fn an_ed25519_line_is_read_and_verifies_what_its_private_half_signed() {
         let (signing, line) = ed25519_pair(7);
-        let key = AuthorizedKey::parse(&line).expect("a key");
+        let key = AuthorizedKey::parse(&line).expect("the line should read as a key");
         let signature = sign_ed25519(&signing, b"session");
 
         assert_eq!(key.comment(), "party-x@example");
         assert!(key.fingerprint().to_string().starts_with("SHA256:"));
         assert!(key.verify(b"session", &signature).is_ok());
-        let failure = key.verify(b"another", &signature).expect_err("refused");
+        let failure = key
+            .verify(b"another", &signature)
+            .expect_err("the line or signature should be refused");
         assert!(failure.message.contains("does not verify"));
     }
 
@@ -139,8 +141,10 @@ pub(crate) mod tests {
     fn a_line_with_options_or_another_key_type_is_refused_by_what_it_starts_with() {
         let (_, line) = ed25519_pair(7);
 
-        let options = AuthorizedKey::parse(&format!("restrict {line}")).expect_err("refused");
-        let other = AuthorizedKey::parse("ssh-dss AAAA").expect_err("refused");
+        let options = AuthorizedKey::parse(&format!("restrict {line}"))
+            .expect_err("the line or signature should be refused");
+        let other = AuthorizedKey::parse("ssh-dss AAAA")
+            .expect_err("the line or signature should be refused");
 
         assert!(options.message.contains("'restrict'"));
         assert!(other.message.contains("'ssh-dss'"));
@@ -149,9 +153,13 @@ pub(crate) mod tests {
     #[test]
     fn a_line_whose_blob_is_another_type_than_it_says_is_refused() {
         let (_, line) = ed25519_pair(7);
-        let blob = line.split_whitespace().nth(1).expect("a blob");
+        let blob = line
+            .split_whitespace()
+            .nth(1)
+            .expect("the line should carry a blob");
 
-        let failure = AuthorizedKey::parse(&format!("{RSA} {blob}")).expect_err("refused");
+        let failure = AuthorizedKey::parse(&format!("{RSA} {blob}"))
+            .expect_err("the line or signature should be refused");
 
         assert!(
             failure
@@ -167,11 +175,11 @@ pub(crate) mod tests {
     #[test]
     fn a_signature_of_another_keys_algorithm_is_refused_by_name() {
         let (_, line) = ed25519_pair(7);
-        let key = AuthorizedKey::parse(&line).expect("a key");
+        let key = AuthorizedKey::parse(&line).expect("the line should read as a key");
 
         let failure = key
             .verify(b"session", &signature_blob(RSA_SHA256, &[0; 256]))
-            .expect_err("refused");
+            .expect_err("the line or signature should be refused");
 
         assert!(failure.message.contains("'rsa-sha2-256'"));
     }

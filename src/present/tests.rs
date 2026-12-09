@@ -11,8 +11,8 @@ use xcore::{Secret, SecretName};
 const SESSION: [u8; 32] = [0x5e; 32];
 
 fn held(kind: SecretKind, value: &str) -> Secret {
-    let name = SecretName::new("party-x.ssh").expect("a name");
-    Secret::new(name, kind, value.as_bytes().to_vec()).expect("a secret")
+    let name = SecretName::new("party-x.ssh").expect("the secret's name should be valid");
+    Secret::new(name, kind, value.as_bytes().to_vec()).expect("the value should make a secret")
 }
 
 /// What a step says, where it says something.
@@ -26,8 +26,9 @@ fn sent(step: Step) -> Vec<u8> {
 /// The offer read: its algorithm and its key blob.
 fn offered(offer: &[u8]) -> (String, Vec<u8>) {
     let mut reader = codec::cursor::Cursor::new(offer);
-    let algorithm = ssh::SshRead::text(&mut reader).expect("an algorithm");
-    let blob = ssh::SshRead::string(&mut reader).expect("a blob");
+    let algorithm =
+        ssh::SshRead::text(&mut reader).expect("the offer should open with an algorithm");
+    let blob = ssh::SshRead::string(&mut reader).expect("the offer should carry a key blob");
     assert!(reader.is_empty(), "two strings and nothing more");
     (algorithm.to_string(), blob.to_vec())
 }
@@ -46,8 +47,12 @@ fn presenting(key: &PrivateKey, user: &str) -> Presenting {
     let secret = held(SecretKind::Key, &key.written());
     let mut exchange = SshKeyPresenter
         .present(Identity::new(user, &secret), PUBLICKEY, &Channel::clear())
-        .expect("presented");
-    let (algorithm, blob) = offered(&sent(exchange.step(&[]).expect("an offer")));
+        .expect("the key should be presented");
+    let (algorithm, blob) = offered(&sent(
+        exchange
+            .step(&[])
+            .expect("the first step should be the offer"),
+    ));
     let data = ssh::userauth::signed_data(&SESSION, user, &algorithm, &blob);
     Presenting {
         exchange,
@@ -71,7 +76,7 @@ fn line(key: &PrivateKey) -> String {
 fn a_key_of_each_type_signs_in_as_its_user_and_the_inward_side_proves_it() {
     for key_type in [ED25519, ECDSA_P256, RSA] {
         let key = PrivateKey::drawn(key_type);
-        let gate = Verifier::from_authorized_keys(&line(&key)).expect("keys");
+        let gate = Verifier::from_authorized_keys(&line(&key)).expect("the key's line should read");
         let Presenting {
             mut exchange,
             algorithm,
@@ -79,7 +84,11 @@ fn a_key_of_each_type_signs_in_as_its_user_and_the_inward_side_proves_it() {
             data,
         } = presenting(&key, "orders");
 
-        let signature = sent(exchange.step(&data).expect("signed"));
+        let signature = sent(
+            exchange
+                .step(&data)
+                .expect("the signed data should be signed"),
+        );
         let presented =
             Presented::passed(mechanism::ssh_key(), key.public().fingerprint().to_string())
                 .with_proof(
@@ -90,7 +99,11 @@ fn a_key_of_each_type_signs_in_as_its_user_and_the_inward_side_proves_it() {
 
         assert_eq!(algorithm, key.algorithm(), "{key_type}");
         assert_eq!(blob, key.public().blob());
-        assert_eq!(gate.verify(&presented).expect("proven"), Verified::Proven);
+        assert_eq!(
+            gate.verify(&presented)
+                .expect("the inward side should prove the signature"),
+            Verified::Proven
+        );
         assert!(gate.admits("orders", &blob), "{key_type}");
         assert!(matches!(exchange.step(&[]), Ok(Step::Done)));
     }
@@ -101,11 +114,11 @@ fn a_key_of_each_type_signs_in_as_its_user_and_the_inward_side_proves_it() {
 /// 5656 section 3.1 have it.
 #[test]
 fn the_key_offered_is_the_known_one_its_secret_holds() {
-    let hex = |digits: &str| codec::hex::decode(digits).expect("hex");
+    let hex = |digits: &str| codec::hex::decode(digits).expect("the digits should be hexadecimal");
     let ed25519 = PrivateKey::ed25519(ed25519_dalek::SigningKey::from_bytes(
         &hex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
             .try_into()
-            .expect("thirty-two"),
+            .expect("the seed should be thirty-two bytes"),
     ));
     let mut known = Vec::new();
     known.string(ED25519.as_bytes()).string(&hex(
@@ -115,7 +128,7 @@ fn the_key_offered_is_the_known_one_its_secret_holds() {
         p256::ecdsa::SigningKey::from_slice(&hex(
             "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
         ))
-        .expect("a scalar"),
+        .expect("the digits should be a P-256 scalar"),
     );
     let mut point = vec![0x04];
     point.extend(hex(
@@ -137,7 +150,11 @@ fn the_key_offered_is_the_known_one_its_secret_holds() {
             blob: offered,
             data,
         } = presenting(&key, "orders");
-        let signature = sent(exchange.step(&data).expect("signed"));
+        let signature = sent(
+            exchange
+                .step(&data)
+                .expect("the signed data should be signed"),
+        );
 
         assert_eq!(offered, blob, "{algorithm}");
         assert!(
@@ -154,7 +171,10 @@ fn it_signs_nothing_but_section_7s_signed_data_for_its_key_algorithm_and_user() 
     let stranger = PrivateKey::drawn(ED25519);
     let refused = |data: &[u8]| {
         let mut exchange = presenting(&key, "orders").exchange;
-        exchange.step(data).expect_err("refused").message
+        exchange
+            .step(data)
+            .expect_err("data the key should not sign should be refused")
+            .message
     };
     let algorithm = key.algorithm();
     let blob = key.public().blob();
@@ -178,7 +198,7 @@ fn a_secret_it_cannot_present_is_refused_naming_the_secret_and_never_its_value()
         SshKeyPresenter
             .present(Identity::new(user, secret), form, &Channel::protected())
             .err()
-            .expect("refused")
+            .expect("a secret it cannot present should be refused")
             .message
     };
     let key = held(SecretKind::Key, &PrivateKey::drawn(ED25519).written());
