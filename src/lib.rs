@@ -75,13 +75,13 @@ impl Verifier {
     /// line's number.
     pub fn from_authorized_keys(text: &str) -> Result<Self, AuthenticateError> {
         let mut keys = Vec::new();
-        for (number, line) in text.lines().enumerate() {
+        for (number, line) in (1_usize..).zip(text.lines()) {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
             keys.push(AuthorizedKey::parse(line).map_err(|failure| {
-                AuthenticateError::new(format!("line {}: {}", number + 1, failure.message))
+                AuthenticateError::new(format!("line {number}: {}", failure.message))
             })?);
         }
         Ok(Self::new(keys))
@@ -142,7 +142,7 @@ fn proof(presented: &Presented, name: &str) -> Result<Vec<u8>, AuthenticateError
         .proof(name)
         .ok_or_else(|| AuthenticateError::new(format!("no {name} proof was presented")))?;
     codec::base64::decode(encoded.trim())
-        .map_err(|_| AuthenticateError::new(format!("the {name} proof is not base64")))
+        .map_err(|cause| AuthenticateError::new(format!("the {name} proof is not base64: {cause}")))
 }
 
 impl Authenticator for Verifier {

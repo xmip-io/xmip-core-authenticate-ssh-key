@@ -5,6 +5,7 @@ use context::Verified;
 use identify::{Presented, evidence};
 use ssh::SshWrite;
 use ssh::key::{ECDSA_P256, ED25519, RSA};
+use std::assert_matches;
 use xcore::{Secret, SecretName};
 
 /// The session the far end's key exchange settled.
@@ -105,7 +106,7 @@ fn a_key_of_each_type_signs_in_as_its_user_and_the_inward_side_proves_it() {
             Verified::Proven
         );
         assert!(gate.admits("orders", &blob), "{key_type}");
-        assert!(matches!(exchange.step(&[]), Ok(Step::Done)));
+        assert_matches!(exchange.step(&[]), Ok(Step::Done));
     }
 }
 
