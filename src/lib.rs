@@ -75,13 +75,13 @@ impl Verifier {
     /// line's number.
     pub fn from_authorized_keys(text: &str) -> Result<Self, AuthenticateError> {
         let mut keys = Vec::new();
-        for (number, line) in text.lines().enumerate() {
+        for (number, line) in (1_usize..).zip(text.lines()) {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
             keys.push(AuthorizedKey::parse(line).map_err(|failure| {
-                AuthenticateError::new(format!("line {}: {}", number + 1, failure.message))
+                AuthenticateError::new(format!("line {number}: {}", failure.message))
             })?);
         }
         Ok(Self::new(keys))
@@ -122,13 +122,9 @@ pub(crate) fn signed(data: &[u8]) -> Result<SignedData<'_>, AuthenticateError> {
 
 /// Refused where the key inside `signed` is not `blob`, the key claimed.
 pub(crate) fn of_key(signed: &SignedData<'_>, blob: &[u8]) -> Result<(), AuthenticateError> {
-    if signed.blob == blob {
-        Ok(())
-    } else {
-        Err(AuthenticateError::new(
-            "the key inside the signed data is not the key that was claimed",
-        ))
-    }
+    (signed.blob == blob).ok_or_else(|| {
+        AuthenticateError::new("the key inside the signed data is not the key that was claimed")
+    })
 }
 
 /// Refused where `key` is narrowed to one user and `user` is not that one.
@@ -146,7 +142,7 @@ fn proof(presented: &Presented, name: &str) -> Result<Vec<u8>, AuthenticateError
         .proof(name)
         .ok_or_else(|| AuthenticateError::new(format!("no {name} proof was presented")))?;
     codec::base64::decode(encoded.trim())
-        .map_err(|_| AuthenticateError::new(format!("the {name} proof is not base64")))
+        .map_err(|cause| AuthenticateError::new(format!("the {name} proof is not base64: {cause}")))
 }
 
 impl Authenticator for Verifier {
@@ -200,8 +196,9 @@ mod tests {
     #[test]
     fn a_signature_by_an_authorized_key_over_the_session_is_proven() {
         let (signing, line) = ed25519_pair(7);
-        let gate = Verifier::from_authorized_keys(&format!("# parties\n\n{line}\n")).expect("keys");
-        let key = AuthorizedKey::parse(&line).expect("a key");
+        let gate = Verifier::from_authorized_keys(&format!("# parties\n\n{line}\n"))
+            .expect("the authorized_keys text should read");
+        let key = AuthorizedKey::parse(&line).expect("the line should read as a key");
 
         let verified = gate
             .verify(&presented(
@@ -209,7 +206,7 @@ mod tests {
                 &signed_data("orders", key.blob()),
                 &signing,
             ))
-            .expect("proven");
+            .expect("the signature should be proven");
 
         assert_eq!(verified, Verified::Proven);
     }
@@ -220,8 +217,9 @@ mod tests {
         // the key signed them somewhere, not that this session's client
         // holds it: whoever kept the pair could present it anywhere.
         let (signing, line) = ed25519_pair(7);
-        let gate = Verifier::from_authorized_keys(&line).expect("keys");
-        let key = AuthorizedKey::parse(&line).expect("a key");
+        let gate =
+            Verifier::from_authorized_keys(&line).expect("the authorized_keys text should read");
+        let key = AuthorizedKey::parse(&line).expect("the line should read as a key");
 
         let refused = gate
             .verify(&presented(
@@ -229,7 +227,7 @@ mod tests {
                 b"a challenge",
                 &signing,
             ))
-            .expect_err("refused");
+            .expect_err("the claim should be refused");
 
         assert!(refused.message.contains("RFC 4252 section 7"), "{refused}");
     }
@@ -238,16 +236,22 @@ mod tests {
     fn a_key_the_node_does_not_hold_is_refused_by_its_fingerprint() {
         let (_, held) = ed25519_pair(7);
         let (stranger, line) = ed25519_pair(8);
-        let gate = Verifier::from_authorized_keys(&held).expect("keys");
+        let gate =
+            Verifier::from_authorized_keys(&held).expect("the authorized_keys text should read");
         let fingerprint = AuthorizedKey::parse(&line)
-            .expect("a key")
+            .expect("the line should read as a key")
             .fingerprint()
             .to_string();
 
-        let data = signed_data("orders", AuthorizedKey::parse(&line).expect("a key").blob());
+        let data = signed_data(
+            "orders",
+            AuthorizedKey::parse(&line)
+                .expect("the line should read as a key")
+                .blob(),
+        );
         let failure = gate
             .verify(&presented(&fingerprint, &data, &stranger))
-            .expect_err("refused");
+            .expect_err("the claim should be refused");
 
         assert!(failure.message.contains("no authorized key"));
         assert!(failure.message.contains(&fingerprint));
@@ -257,8 +261,9 @@ mod tests {
     fn a_signature_by_another_key_under_a_held_fingerprint_is_refused() {
         let (_, line) = ed25519_pair(7);
         let (impostor, _) = ed25519_pair(8);
-        let gate = Verifier::from_authorized_keys(&line).expect("keys");
-        let held = AuthorizedKey::parse(&line).expect("a key");
+        let gate =
+            Verifier::from_authorized_keys(&line).expect("the authorized_keys text should read");
+        let held = AuthorizedKey::parse(&line).expect("the line should read as a key");
         let fingerprint = held.fingerprint().to_string();
 
         let failure = gate
@@ -267,7 +272,7 @@ mod tests {
                 &signed_data("orders", held.blob()),
                 &impostor,
             ))
-            .expect_err("refused");
+            .expect_err("the claim should be refused");
 
         assert!(failure.message.contains("does not verify"));
     }
@@ -276,7 +281,7 @@ mod tests {
     fn a_key_narrowed_to_one_user_proves_that_user_and_refuses_another() {
         let (signing, line) = ed25519_pair(7);
         let key = AuthorizedKey::parse(&line)
-            .expect("a key")
+            .expect("the line should read as a key")
             .for_user("orders");
         let fingerprint = key.fingerprint().to_string();
         let (ours, theirs) = (
@@ -288,13 +293,16 @@ mod tests {
         let proven = gate.verify(&presented(&fingerprint, &ours, &signing));
         let other = gate
             .verify(&presented(&fingerprint, &theirs, &signing))
-            .expect_err("refused");
+            .expect_err("the claim should be refused");
         // The transport's word for the user does not stand in for the
         // signed data's.
         let reported = presented(&fingerprint, b"a challenge", &signing)
             .with_evidence(context::property::SSH_USER, "orders");
 
-        assert_eq!(proven.expect("proven"), Verified::Proven);
+        assert_eq!(
+            proven.expect("the signature should be proven"),
+            Verified::Proven
+        );
         assert!(other.message.contains("not for 'root'"));
         assert!(gate.verify(&reported).is_err(), "an opaque challenge");
     }
@@ -303,9 +311,9 @@ mod tests {
     fn a_login_is_admitted_only_with_a_held_key_for_its_own_user() {
         let (_, line) = ed25519_pair(7);
         let (_, stranger) = ed25519_pair(8);
-        let key = AuthorizedKey::parse(&line).expect("a key");
+        let key = AuthorizedKey::parse(&line).expect("the line should read as a key");
         let blob = key.blob().to_vec();
-        let stranger = AuthorizedKey::parse(&stranger).expect("a key");
+        let stranger = AuthorizedKey::parse(&stranger).expect("the line should read as a key");
         let gate = Verifier::new(vec![key.for_user("orders")]);
 
         assert!(gate.admits("orders", &blob));
@@ -322,10 +330,11 @@ mod tests {
     fn signed_data_that_names_another_key_is_refused() {
         let (signing, line) = ed25519_pair(7);
         let (_, other) = ed25519_pair(8);
-        let other = AuthorizedKey::parse(&other).expect("a key");
-        let gate = Verifier::from_authorized_keys(&line).expect("keys");
+        let other = AuthorizedKey::parse(&other).expect("the line should read as a key");
+        let gate =
+            Verifier::from_authorized_keys(&line).expect("the authorized_keys text should read");
         let fingerprint = AuthorizedKey::parse(&line)
-            .expect("a key")
+            .expect("the line should read as a key")
             .fingerprint()
             .to_string();
 
@@ -335,7 +344,7 @@ mod tests {
                 &signed_data("orders", other.blob()),
                 &signing,
             ))
-            .expect_err("refused");
+            .expect_err("the claim should be refused");
 
         assert!(failure.message.contains("not the key that was claimed"));
     }
@@ -343,19 +352,20 @@ mod tests {
     #[test]
     fn each_missing_proof_is_refused_by_name() {
         let (_, line) = ed25519_pair(7);
-        let gate = Verifier::from_authorized_keys(&line).expect("keys");
+        let gate =
+            Verifier::from_authorized_keys(&line).expect("the authorized_keys text should read");
         let bare = Presented::passed(mechanism::ssh_key(), "SHA256:x");
         let half = bare.clone().with_proof(evidence::SSH_KEY_SIGNATURE, "c2ln");
 
         assert!(
             gate.verify(&bare)
-                .expect_err("refused")
+                .expect_err("the claim should be refused")
                 .message
                 .contains("ssh-key.signature")
         );
         assert!(
             gate.verify(&half)
-                .expect_err("refused")
+                .expect_err("the claim should be refused")
                 .message
                 .contains("ssh-key.session")
         );
@@ -365,8 +375,8 @@ mod tests {
     fn a_bad_line_in_an_authorized_keys_file_is_named_by_its_number() {
         let (_, line) = ed25519_pair(7);
 
-        let failure =
-            Verifier::from_authorized_keys(&format!("{line}\nssh-dss AAAA\n")).expect_err("line");
+        let failure = Verifier::from_authorized_keys(&format!("{line}\nssh-dss AAAA\n"))
+            .expect_err("a line that is not a key should be refused");
 
         assert!(failure.message.starts_with("line 2:"));
     }
